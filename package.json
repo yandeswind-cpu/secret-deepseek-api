@@ -1,0 +1,11 @@
+{
+  "name": "deepseek-secret-proxy",
+  "version": "1.0.0",
+  "description": "Secret proxy for the DeepSeek API: keeps DEEPSEEK_API_KEY on the server.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "private": true
+}
