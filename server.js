@@ -2,7 +2,9 @@ const fs = require('fs');
 const path = require('path');
 
 // ---- Config persistence (.env on disk) ----
-const ENV_PATH = path.join(__dirname, '.env');
+function isSea() { try { return require('node:sea').isSea(); } catch (e) { return false; } }
+const APP_DIR = ((typeof process !== 'undefined' && process.pkg) || isSea()) ? path.dirname(process.execPath) : __dirname;
+const ENV_PATH = path.join(APP_DIR, '.env');
 function loadEnvFile() {
   try {
     if (fs.existsSync(ENV_PATH)) {
@@ -138,7 +140,7 @@ try {
   // Bundled build (esbuild inlines ./index.html as text).
   INDEX_HTML = require('./index.html');
 } catch (e) {
-  INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  INDEX_HTML = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
 }
 
 const server = http.createServer(async (req, res) => {

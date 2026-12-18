@@ -3,3 +3,4 @@ node_modules/
 *.log
 dist/
 release.tar.gz
+sea-prep.blob

@@ -62,6 +62,8 @@ npm run build
 
 This uses esbuild to bundle `server.js` and inline `index.html` into one file `dist/server.js`, then packs `dist/` into `release.tar.gz` (with `.env.example`, `README.md`, `package.json`). Run the build with `node dist/server.js`.
 
+A Windows executable (`server.exe`) is built in GitHub Actions via Node SEA and attached to the release. Put `.env` next to `server.exe` and double-click it (or run from a terminal).
+
 ## Notes
 
 - The DeepSeek key never leaves the server.
