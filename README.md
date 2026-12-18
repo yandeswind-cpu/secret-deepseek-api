@@ -52,6 +52,16 @@ curl http://localhost:3000/chat/completions \
 
 If `PROXY_TOKEN` is set, add `-H 'Authorization: Bearer <token>'`.
 
+## Build
+
+To create a runnable archive:
+
+```bash
+npm run build
+```
+
+This creates `release.tar.gz` containing `server.js`, `index.html`, `package.json`, `README.md` and `.env.example`.
+
 ## Notes
 
 - The DeepSeek key never leaves the server.

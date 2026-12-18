@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "build": "rm -rf dist release.tar.gz && mkdir -p dist && cp server.js index.html package.json README.md .env.example dist/ && cd dist && tar -czf ../release.tar.gz . && cd .. && echo Built release.tar.gz"
   },
   "private": true
 }
