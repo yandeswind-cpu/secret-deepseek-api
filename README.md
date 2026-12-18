@@ -2,21 +2,36 @@
 
 Keeps `DEEPSEEK_API_KEY` on the server. Clients call this proxy instead of DeepSeek directly.
 
+## Setup
+
+1. Copy the example env file (or use the included `.env`):
+   ```bash
+   cp .env.example .env
+   ```
+2. Open `.env` and set the variables:
+   - `DEEPSEEK_API_KEY` — your DeepSeek API key (required). Get it from the DeepSeek platform. Do not commit a real key to a public repo.
+   - `PROXY_TOKEN` — optional shared secret. If set, clients must send `Authorization: Bearer <token>`.
+   - `DEEPSEEK_BASE_URL` — optional, defaults to `https://api.deepseek.com`.
+   - `PORT` — optional, defaults to `3000`.
+3. Install nothing extra (only Node.js is needed).
+
 ## Run
 
 ```bash
-cp .env.example .env
-# edit .env and put your real key
 npm start
 ```
 
-## Use
+The server listens on `http://0.0.0.0:PORT` (default 3000).
 
-Health check:
+## Check that it works
+
+Health check (no key required to call the proxy, but the key must be set on the server):
 
 ```bash
 curl http://localhost:3000/health
 ```
+
+Expected: `{"ok":true,"service":"deepseek-secret-proxy","keyConfigured":true,"authRequired":false}`.
 
 Chat completion (OpenAI-compatible):
 
@@ -32,4 +47,5 @@ If `PROXY_TOKEN` is set, add `-H 'Authorization: Bearer <token>'`.
 
 - The DeepSeek key never leaves the server.
 - Set `DEEPSEEK_API_KEY` in the environment (or `.env`).
+- `.env` is gitignored to avoid leaking real keys; only `.env.example` (and a placeholder `.env`) is committed.
 - Optional `PROXY_TOKEN` adds a simple shared-secret gate for clients.
