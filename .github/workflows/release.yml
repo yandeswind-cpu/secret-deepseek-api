@@ -3,6 +3,15 @@ name: Build and attach release asset
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach the asset to'
+        required: true
+        default: 'v0.3'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -14,8 +23,15 @@ jobs:
           node-version: '20'
       - name: Build
         run: npm run build
+      - name: Determine tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.release.tag_name }}" ]; then
+            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload asset to release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release.tar.gz
-          fail_on_unmatched_files: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.tag.outputs.tag }}" release.tar.gz --clobber
