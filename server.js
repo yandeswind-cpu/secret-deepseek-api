@@ -1,26 +1,48 @@
-// Minimal .env loader (no external dependency)
 const fs = require('fs');
 const path = require('path');
-try {
-  const envPath = path.join(__dirname, '.env');
-  if (fs.existsSync(envPath)) {
-    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-      if (!m) continue;
-      let val = m[2];
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
-      if (process.env[m[1]] === undefined) process.env[m[1]] = val;
+
+// ---- Config persistence (.env on disk) ----
+const ENV_PATH = path.join(__dirname, '.env');
+function loadEnvFile() {
+  try {
+    if (fs.existsSync(ENV_PATH)) {
+      for (const line of fs.readFileSync(ENV_PATH, 'utf8').split(/\r?\n/)) {
+        const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+        if (!m) continue;
+        let val = m[2];
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
+        if (process.env[m[1]] === undefined) process.env[m[1]] = val;
+      }
     }
-  }
-} catch (e) {}
+  } catch (e) {}
+}
+loadEnvFile();
 
 const http = require('http');
 const https = require('https');
 
-const PORT = process.env.PORT || 3000;
-const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
-const DEEPSEEK_BASE = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
-const PROXY_TOKEN = process.env.PROXY_TOKEN || '';
+let PORT = process.env.PORT || 3000;
+let DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
+let DEEPSEEK_BASE = (process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
+let PROXY_TOKEN = process.env.PROXY_TOKEN || '';
+let PROXY_ENABLED = process.env.PROXY_ENABLED !== 'false'; // default on
+
+function maskKey(k) {
+  if (!k) return '';
+  if (k.length <= 8) return '****';
+  return k.slice(0, 4) + '...' + k.slice(-4);
+}
+
+function persistEnv() {
+  const lines = [
+    `DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}`,
+    `PROXY_TOKEN=${PROXY_TOKEN}`,
+    `DEEPSEEK_BASE_URL=${DEEPSEEK_BASE}`,
+    `PORT=${PORT}`,
+    `PROXY_ENABLED=${PROXY_ENABLED}`,
+  ];
+  try { fs.writeFileSync(ENV_PATH, lines.join('\n') + '\n'); } catch (e) {}
+}
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -35,6 +57,14 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; });
+    req.on('end', () => resolve(data));
+  });
+}
+
 function checkAuth(req, res) {
   if (!PROXY_TOKEN) return true;
   const auth = req.headers['authorization'] || '';
@@ -43,12 +73,36 @@ function checkAuth(req, res) {
   return false;
 }
 
-function proxy(req, res) {
-  if (!checkAuth(req, res)) return;
-  if (!DEEPSEEK_API_KEY) {
-    sendJson(res, 500, { error: 'missing_key', message: 'DEEPSEEK_API_KEY is not set on the server' });
+async function handleSettings(req, res) {
+  if (req.method === 'GET') {
+    sendJson(res, 200, {
+      enabled: PROXY_ENABLED,
+      keySet: Boolean(DEEPSEEK_API_KEY),
+      keyMasked: maskKey(DEEPSEEK_API_KEY),
+      proxyTokenSet: Boolean(PROXY_TOKEN),
+    });
     return;
   }
+  if (req.method === 'POST') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req) || '{}'); } catch (e) { body = {}; }
+    if (typeof body.enabled === 'boolean') PROXY_ENABLED = body.enabled;
+    if (typeof body.apiKey === 'string' && body.apiKey.trim() !== '' && body.apiKey !== maskKey(DEEPSEEK_API_KEY)) {
+      DEEPSEEK_API_KEY = body.apiKey.trim();
+    }
+    if (typeof body.proxyToken === 'string') PROXY_TOKEN = body.proxyToken.trim();
+    if (typeof body.baseUrl === 'string' && body.baseUrl.trim() !== '') DEEPSEEK_BASE = body.baseUrl.trim().replace(/\/$/, '');
+    persistEnv();
+    sendJson(res, 200, { ok: true, enabled: PROXY_ENABLED, keySet: Boolean(DEEPSEEK_API_KEY), keyMasked: maskKey(DEEPSEEK_API_KEY) });
+    return;
+  }
+  sendJson(res, 405, { error: 'method_not_allowed' });
+}
+
+function proxy(req, res) {
+  if (!checkAuth(req, res)) return;
+  if (!PROXY_ENABLED) { sendJson(res, 503, { error: 'proxy_disabled', message: 'Proxy is disabled' }); return; }
+  if (!DEEPSEEK_API_KEY) { sendJson(res, 500, { error: 'missing_key', message: 'DEEPSEEK_API_KEY is not set on the server' }); return; }
 
   const upstreamUrl = new URL(req.url, DEEPSEEK_BASE);
   const options = {
@@ -79,24 +133,30 @@ function proxy(req, res) {
   req.pipe(upstream);
 }
 
-const server = http.createServer((req, res) => {
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+
+const server = http.createServer(async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return; }
 
-  const path = (req.url || '/').split('?')[0];
+  const urlPath = (req.url || '/').split('?')[0];
 
-  if (req.method === 'GET' && (path === '/' || path === '/health')) {
-    sendJson(res, 200, {
-      ok: true,
-      service: 'deepseek-secret-proxy',
-      keyConfigured: Boolean(DEEPSEEK_API_KEY),
-      authRequired: Boolean(PROXY_TOKEN),
-    });
+  if (req.method === 'GET' && urlPath === '/health') {
+    sendJson(res, 200, { ok: true, service: 'deepseek-secret-proxy', keyConfigured: Boolean(DEEPSEEK_API_KEY), proxyEnabled: PROXY_ENABLED, authRequired: Boolean(PROXY_TOKEN) });
+    return;
+  }
+
+  if (urlPath === '/api/status') { await handleSettings(req, res); return; }
+  if (urlPath === '/api/settings') { await handleSettings(req, res); return; }
+
+  if (req.method === 'GET' && (urlPath === '/' || urlPath === '/index.html')) {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(INDEX_HTML);
     return;
   }
 
   if (req.method === 'POST' || req.method === 'GET') {
-    // Forward anything else (chat/completions, models, ...) to DeepSeek.
     proxy(req, res);
     return;
   }
@@ -107,5 +167,6 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`deepseek-secret-proxy listening on http://0.0.0.0:${PORT}`);
   console.log(`DEEPSEEK_API_KEY configured: ${Boolean(DEEPSEEK_API_KEY)}`);
+  console.log(`Proxy enabled: ${PROXY_ENABLED}`);
   console.log(`Proxy token required: ${Boolean(PROXY_TOKEN)}`);
 });

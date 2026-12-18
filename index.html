@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSeek Secret Proxy</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#3b82f6; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:var(--bg); color:var(--fg); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tab { padding:8px 14px; border-radius:8px; cursor:pointer; background:var(--card); color:var(--muted); border:1px solid #334155; }
+  .tab.active { color:#fff; border-color:var(--accent); }
+  .card { background:var(--card); border:1px solid #334155; border-radius:12px; padding:16px; }
+  .row { display:flex; align-items:center; gap:12px; margin:12px 0; }
+  label { color:var(--muted); font-size:14px; }
+  input[type=text], input[type=password], textarea { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:var(--fg); font-family:inherit; }
+  textarea { min-height:120px; resize:vertical; }
+  button { padding:10px 16px; border-radius:8px; border:none; background:var(--accent); color:#fff; cursor:pointer; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .switch { position:relative; width:46px; height:26px; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; inset:0; background:#334155; border-radius:26px; transition:.2s; cursor:pointer; }
+  .slider:before { content:""; position:absolute; height:20px; width:20px; left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.2s; }
+  input:checked + .slider { background:var(--ok); }
+  input:checked + .slider:before { transform:translateX(20px); }
+  .status { font-size:13px; color:var(--muted); }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  .out { white-space:pre-wrap; background:#0b1220; border:1px solid #334155; border-radius:8px; padding:12px; margin-top:12px; min-height:40px; }
+  .hidden { display:none; }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DeepSeek Secret Proxy</h1>
+  <div class="tabs">
+    <div class="tab active" data-tab="chat">Чат</div>
+    <div class="tab" data-tab="settings">Настройки</div>
+  </div>
+
+  <div id="chat" class="card">
+    <label>Сообщение</label>
+    <textarea id="msg" placeholder="Напишите вопрос..."></textarea>
+    <div class="row">
+      <button id="send">Отправить</button>
+      <span id="chatStatus" class="status"></span>
+    </div>
+    <div id="chatOut" class="out"></div>
+  </div>
+
+  <div id="settings" class="card hidden">
+    <div class="row">
+      <label>Прокси включён</label>
+      <label class="switch"><input type="checkbox" id="enabled"><span class="slider"></span></label>
+      <span id="enabledText" class="status"></span>
+    </div>
+    <div class="row">
+      <label>Ключ DeepSeek (маскирован)</label>
+      <div id="keyMasked" class="status">—</div>
+    </div>
+    <label>Новый ключ DeepSeek API</label>
+    <input type="password" id="apiKey" placeholder="sk-...">
+    <div class="hint">Оставьте пустым, чтобы не менять текущий ключ. Ключ хранится на сервере и в браузер не отдаётся целиком.</div>
+    <div class="row">
+      <button id="save">Сохранить</button>
+      <span id="saveStatus" class="status"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('chat').classList.toggle('hidden', t.dataset.tab!=='chat');
+    document.getElementById('settings').classList.toggle('hidden', t.dataset.tab!=='settings');
+  }));
+
+  async function loadStatus(){
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    document.getElementById('enabled').checked = !!d.enabled;
+    document.getElementById('enabledText').textContent = d.enabled ? 'включён' : 'выключён';
+    document.getElementById('enabledText').className = 'status ' + (d.enabled?'ok':'bad');
+    document.getElementById('keyMasked').textContent = d.keySet ? d.keyMasked : 'не задан';
+    document.getElementById('keyMasked').className = 'status ' + (d.keySet?'ok':'bad');
+  }
+
+  document.getElementById('enabled').addEventListener('change', async (e)=>{
+    await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({enabled:e.target.checked})});
+    loadStatus();
+  });
+
+  document.getElementById('save').addEventListener('click', async ()=>{
+    const key = document.getElementById('apiKey').value.trim();
+    const body = { apiKey: key };
+    const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    const s = document.getElementById('saveStatus');
+    if (r.ok){ s.textContent = 'Сохранено'; s.className='status ok'; document.getElementById('apiKey').value=''; }
+    else { s.textContent = d.error || 'Ошибка'; s.className='status bad'; }
+    loadStatus();
+  });
+
+  document.getElementById('send').addEventListener('click', async ()=>{
+    const msg = document.getElementById('msg').value.trim();
+    if(!msg) return;
+    const out = document.getElementById('chatOut');
+    const st = document.getElementById('chatStatus');
+    out.textContent = 'Думаю...';
+    st.textContent = '';
+    try {
+      const r = await fetch('/chat/completions', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({model:'deepseek-chat', messages:[{role:'user', content:msg}], stream:false})});
+      const d = await r.json();
+      if(!r.ok){ out.textContent = JSON.stringify(d); st.textContent='Ошибка'; st.className='status bad'; return; }
+      out.textContent = d.choices?.[0]?.message?.content || JSON.stringify(d);
+      st.textContent = 'Готово'; st.className='status ok';
+    } catch(e){ out.textContent = String(e); st.textContent='Ошибка'; st.className='status bad'; }
+  });
+
+  loadStatus();
+</script>
+</body>
+</html>

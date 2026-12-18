@@ -2,6 +2,15 @@
 
 Keeps `DEEPSEEK_API_KEY` on the server. Clients call this proxy instead of DeepSeek directly.
 
+## Web interface
+
+Open `http://localhost:PORT/` in a browser. The page has two tabs:
+
+- **Чат** — send a message to DeepSeek through the proxy.
+- **Настройки** — toggle the proxy on/off and enter your DeepSeek API key.
+
+The key is stored on the server (in `.env`) and is never shown in full in the browser (only masked, e.g. `sk-t...abcd`).
+
 ## Setup
 
 1. Copy the example env file (or use the included `.env`):
