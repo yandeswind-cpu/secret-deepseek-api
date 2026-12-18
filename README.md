@@ -54,13 +54,13 @@ If `PROXY_TOKEN` is set, add `-H 'Authorization: Bearer <token>'`.
 
 ## Build
 
-To create a runnable archive:
+To create a real build (single bundled, minified server file):
 
 ```bash
 npm run build
 ```
 
-This creates `release.tar.gz` containing `server.js`, `index.html`, `package.json`, `README.md` and `.env.example`.
+This uses esbuild to bundle `server.js` and inline `index.html` into one file `dist/server.js`, then packs `dist/` into `release.tar.gz` (with `.env.example`, `README.md`, `package.json`). Run the build with `node dist/server.js`.
 
 ## Notes
 

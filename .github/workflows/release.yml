@@ -8,7 +8,7 @@ on:
       tag:
         description: 'Release tag to attach the asset to'
         required: true
-        default: 'v0.3'
+        default: 'v0.4'
 
 permissions:
   contents: write
@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Install dependencies
+        run: npm install
       - name: Build
         run: npm run build
       - name: Determine tag

@@ -133,7 +133,13 @@ function proxy(req, res) {
   req.pipe(upstream);
 }
 
-const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+let INDEX_HTML;
+try {
+  // Bundled build (esbuild inlines ./index.html as text).
+  INDEX_HTML = require('./index.html');
+} catch (e) {
+  INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+}
 
 const server = http.createServer(async (req, res) => {
   cors(res);

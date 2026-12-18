@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "build": "rm -rf dist release.tar.gz && mkdir -p dist && cp server.js index.html package.json README.md .env.example dist/ && cd dist && tar -czf ../release.tar.gz . && cd .. && echo Built release.tar.gz"
+    "build": "rm -rf dist release.tar.gz && mkdir -p dist && esbuild server.js --bundle --platform=node --target=node18 --loader:.html=text --outfile=dist/server.js --minify && cp .env.example README.md package.json dist/ && cd dist && tar -czf ../release.tar.gz . && cd .. && echo Built release.tar.gz"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }
